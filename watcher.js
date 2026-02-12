@@ -11,10 +11,10 @@ console.log("✅ MongoDB connected");
 const eveLogSchema = new mongoose.Schema({}, { strict: false });
 
 // 3. Model
-const EveLog = mongoose.model("users", eveLogSchema);
+const UserLog = mongoose.model("users", eveLogSchema);
 
 // 4. Start watching
-const changeStream = EveLog.watch([], {
+const changeStream = UserLog.watch([], {
   fullDocument: "updateLookup",
 });
 
@@ -23,6 +23,8 @@ console.log("👀 Watching users collection...");
 // 5. Listen changes
 changeStream.on("change", (change) => {
   console.log("🔔 Change detected:", change.operationType);
+
+  checkCollectionSize();
 
   // INSERT
   if (change.operationType === "insert") {
@@ -42,6 +44,37 @@ changeStream.on("change", (change) => {
     console.log(change.documentKey._id);
   }
 });
+
+async function checkCollectionSize() {
+  const db = mongoose.connection.db;
+
+  const stats = await db.command({
+    collStats: "users",
+  });
+
+  const sizeBytes = stats.size;
+  const storageBytes = stats.storageSize;
+
+  const sizeKB = (sizeBytes / 1024).toFixed(2);
+  const sizeMB = (sizeBytes / (1024 * 1024)).toFixed(4);
+
+  const storageKB = (storageBytes / 1024).toFixed(2);
+  const storageMB = (storageBytes / (1024 * 1024)).toFixed(4);
+
+  console.log("📦 Collection Stats:");
+  console.log(`   Data Size: ${sizeBytes} B | ${sizeKB} KB | ${sizeMB} MB`);
+  console.log(`   Storage Size: ${storageBytes} B | ${storageKB} KB | ${storageMB} MB`);
+  console.log(`   Documents Count: ${stats.count}`);
+  console.log(`   Avg Document Size: ${stats.avgObjSize} B`);
+
+  // 50MB trigger
+  if (sizeBytes >= 50 * 1024 * 1024) {
+    console.log("🔥 Collection crossed 50MB");
+    // trigger event here
+  }
+}
+
+
 
 // 6. Handle errors
 changeStream.on("error", (err) => {
